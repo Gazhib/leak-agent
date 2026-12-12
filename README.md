@@ -1,0 +1,91 @@
+Paper-to-Repo Data Leakage Detection Agent
+
+1. Core Idea
+
+The goal of this project is to build an automated AI agent that audits academic machine learning papers alongside their linked GitHub repositories to detect data leakage.
+
+Data leakage—such as applying feature scaling before a train/test split, overlapping samples across splits, or inadvertently including target information in features—frequently invalidates reported ML results. By combining deterministic code analysis with LLM-based reasoning, this agent will verify whether a paper's actual implementation matches its stated experimental methodology and flag potential leakage automatically.
+
+2. Existing Landscape & The Research Gap
+
+Several tools and repositories already tackle parts of the data leakage problem:
+
+Static & Notebook Analyzers: LeakageDetector, NBLyzer, and AutoAudit.
+
+Classifiers & Repositories: Snippet-level leakage classifiers, as well as open-source projects like DatLeak, leak-detect, and audit_leakage.
+
+The Gap: Existing solutions primarily analyze isolated code snippets, single Jupyter notebooks, or standalone datasets in a vacuum. They lack the broader context of the academic paper itself—meaning they cannot check if the code contradicts the paper's claims (e.g., claiming a strict temporal split while implementing a random split). End-to-end paper-to-repo auditing remains an open gap.
+
+3. Architecture: The Four-Stage Funnel
+
+To keep the system fast, cost-effective, and reliable, the agent follows a four-stage funnel. Deterministic, plain code handles all fixed, mechanical tasks first, reserving the LLM strictly for high-level reasoning and cross-modal verification.
+
+Stage 1: Paper Ingestion & URL Extraction (Deterministic Code)
+
+Input: Academic paper (PDF or LaTeX/arXiv source).
+
+Tasks:
+
+Parse text and extract key sections (specifically Experiments, Methodology, Dataset, and Preprocessing).
+
+Use regex and link parsers to extract linked GitHub (or GitLab) repository URLs.
+
+Output: Structured paper summary + target repository URL(s).
+
+Stage 2: Repository Triage & File Discovery (Deterministic Code)
+
+Input: Target repository URL.
+
+Tasks:
+
+Clone or fetch the repository tree via API.
+
+Scan directory structures and filter out irrelevant files (docs, configs, tests, assets).
+
+Locate high-signal files: dataset loaders, preprocessing scripts, train/val/test split logic, and main training loops (.py and .ipynb).
+
+Output: A pruned list of candidate source files relevant to data handling.
+
+Stage 3: Static Analysis & Heuristic Pre-Screening (Deterministic Code)
+
+Input: Candidate source files from Stage 2.
+
+Tasks:
+
+Parse Python code using AST (Abstract Syntax Trees) or lightweight static analysis.
+
+Flag common mechanical leakage patterns (e.g., calling fit_transform() before train_test_split(), global imputation/normalization, or data augmentation applied to the entire dataset).
+
+Extract focused code blocks and call graphs around data splits and transformations to minimize noise.
+
+Output: Targeted code snippets + preliminary static-analysis flags.
+
+Stage 4: Paper-to-Code Cross-Verification (LLM Reasoning)
+
+Input: Relevant paper methodology excerpts (Stage 1) + targeted code snippets & static flags (Stage 3).
+
+Tasks:
+
+Verify Static Flags: Determine whether flagged patterns are genuine leakage or false positives.
+
+Cross-Check Claims: Compare what the paper claims (e.g., "5-fold cross-validation with strict patient-level grouping") against what the code actually executes.
+
+Detect Subtle Leakage: Identify semantic or domain-specific leakage that static rules miss.
+
+Output: A structured audit report detailing detected leakage types, exact file/line references, discrepancies with the paper, and severity ratings.
+
+4. Benchmarking & Evaluation
+
+To validate the hybrid pipeline before running it at scale:
+
+Component-Level Benchmarking: Use the labeled Python leakage dataset to test and tune the Stage 3 (static analysis) + Stage 4 (LLM) setup. Measure precision, recall, and false-positive reduction compared to using static analysis or an LLM alone.
+
+End-to-End Validation: Curate a small test suite of real academic papers with known, documented leakage issues alongside verified "clean" papers to evaluate the full four-stage funnel.
+
+5. Next Steps
+
+[ ] Define the exact schema for the Stage 4 audit report (e.g., JSON format with leakage category, confidence score, and evidence).
+
+[ ] Build a prototype of Stages 1 & 2 (PDF parser + GitHub repo scanner).
+
+[ ] Run baseline tests on the labeled Python leakage dataset to establish initial static-analysis heuristics.
