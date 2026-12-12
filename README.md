@@ -46,6 +46,18 @@ Locate high-signal files: dataset loaders, preprocessing scripts, train/val/test
 
 Output: A pruned list of candidate source files relevant to data handling.
 
+With Git installed, pass a Stage 1 repository URL to `triage_repository`.
+It shallow-clones the default branch and returns paths in the retained checkout.
+
+```python
+from leak_agent.paper.parsing import parse_paper
+from leak_agent.repository.discovery import triage_repository
+
+paper = parse_paper("paper.pdf")
+if paper["repository_urls"]:
+    candidates = triage_repository(paper["repository_urls"][0], "paper-checkout")
+```
+
 Stage 3: Static Analysis & Heuristic Pre-Screening (Deterministic Code)
 
 Input: Candidate source files from Stage 2.
