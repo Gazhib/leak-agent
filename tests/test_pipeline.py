@@ -1,9 +1,11 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
 from leak_agent.pipeline import run_pipeline
+from leak_agent.schemas import Assessment, Citation, Review
 
 
 class RunPipelineTests(TestCase):
@@ -85,3 +87,29 @@ class RunPipelineTests(TestCase):
         self.assertNotEqual(first.checkout_path.parent, second.checkout_path.parent)
         self.assertTrue(first.candidates[0].is_file())
         self.assertTrue(second.candidates[0].is_file())
+
+    def test_stage_four_rejects_bad_citations_and_continues(self):
+        self.write_paper("https://github.com/owner/first", "https://github.com/owner/second")
+
+        def respond(line):
+            review = Review(assessments=[Assessment(
+                flag=1, verdict="confirmed", category="scaling", severity="high", confidence=0.9,
+                explanation="Scaling uses the full dataset.", paper_discrepancy=None,
+                citations=[Citation(excerpt=1, line=line)],
+            )])
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(parsed=review))])
+
+        with (
+            patch("leak_agent.repository.discovery.clone_repository", self.clone_fixture),
+            patch("leak_agent.verification.verifier.OpenAI") as provider,
+        ):
+            parse = provider.return_value.__enter__.return_value.chat.completions.parse
+            parse.side_effect = [respond(99), respond(1)]
+            failed, verified = run_pipeline(self.paper, self.checkouts, audit_model="fixture").repositories
+
+        self.assertEqual(parse.call_count, 2)
+        self.assertIsNone(failed.audit)
+        self.assertIn("outside the supplied evidence", failed.audit_error)
+        self.assertEqual(len(failed.findings), 1)
+        self.assertIsNone(verified.audit_error)
+        self.assertEqual(verified.audit.evidence[1].path, Path("train.py"))

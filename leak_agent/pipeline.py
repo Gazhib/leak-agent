@@ -1,4 +1,4 @@
-"""Run paper ingestion, repository triage, and static analysis."""
+"""Run paper ingestion, repository triage, static analysis, and optional verification."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -8,6 +8,8 @@ from .analysis.evidence import Finding
 from .analysis.rules import analyze_files
 from .paper.parsing import PaperSummary, parse_paper
 from .repository.discovery import triage_repository
+from .schemas import AuditReport
+from .verification.verifier import verify_repository
 
 
 @dataclass(frozen=True)
@@ -17,6 +19,8 @@ class RepositoryResult:
     candidates: list[Path] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     error: str | None = None
+    audit: AuditReport | None = None
+    audit_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -25,8 +29,10 @@ class PipelineResult:
     repositories: list[RepositoryResult]
 
 
-def run_pipeline(paper_path: str | Path, checkout_root: str | Path) -> PipelineResult:
-    """Analyze each linked repository and retain its checkout for review."""
+def run_pipeline(
+    paper_path: str | Path, checkout_root: str | Path, *, audit_model: str | None = None,
+) -> PipelineResult:
+    """Analyze each linked repository and verify it when an audit model is supplied."""
     paper = parse_paper(paper_path)
     if not paper["repository_urls"]:
         return PipelineResult(paper, [])
@@ -45,5 +51,13 @@ def run_pipeline(paper_path: str | Path, checkout_root: str | Path) -> PipelineR
             continue
 
         findings = analyze_files(candidates, repository_root=checkout)
-        repositories.append(RepositoryResult(url, checkout, candidates, findings))
+        audit = audit_error = None
+        if audit_model:
+            try:
+                audit = verify_repository(paper["sections"], checkout, candidates, findings, audit_model)
+            except (OSError, SyntaxError, ValueError) as error:
+                audit_error = str(error)
+        repositories.append(RepositoryResult(
+            url, checkout, candidates, findings, audit=audit, audit_error=audit_error,
+        ))
     return PipelineResult(paper, repositories)

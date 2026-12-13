@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "leak-agent"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["pypdf>=6"]
+dependencies = ["langgraph>=1,<2", "openai>=2,<3", "pydantic>=2,<3", "pypdf>=6"]
 
 [tool.setuptools.packages.find]
 include = ["leak_agent*"]

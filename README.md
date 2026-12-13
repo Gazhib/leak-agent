@@ -105,6 +105,25 @@ Detect Subtle Leakage: Identify semantic or domain-specific leakage that static 
 
 Output: A structured audit report detailing detected leakage types, exact file/line references, discrepancies with the paper, and severity ratings.
 
+Install the project with `uv sync`. Set `OPENAI_API_KEY` and set
+`LEAK_AUDIT_MODEL` to an OpenAI model that supports structured output.
+
+```python
+import os
+from leak_agent.pipeline import run_pipeline
+
+result = run_pipeline("paper.pdf", "checkouts", audit_model=os.environ["LEAK_AUDIT_MODEL"])
+for repository in result.repositories:
+    if repository.audit:
+        print(repository.audit.model_dump_json(indent=2))
+```
+
+Stage 4 sends paper excerpts, up to eight static flags, and opening excerpts from up
+to six candidate files to OpenAI. A report covers only those excerpts. Match each citation's
+excerpt ID to `audit.evidence` for its repository-relative path and notebook cell.
+Verification failures appear in `repository.audit_error`. With no source evidence,
+Stage 4 skips the model call and leaves `repository.audit` empty.
+
 4. Benchmarking & Evaluation
 
 To validate the hybrid pipeline before running it at scale:
@@ -115,7 +134,7 @@ End-to-End Validation: Curate a small test suite of real academic papers with kn
 
 5. Next Steps
 
-[ ] Define the exact schema for the Stage 4 audit report (e.g., JSON format with leakage category, confidence score, and evidence).
+[x] Define the Stage 4 audit report schema with leakage category, confidence, and evidence.
 
 [ ] Build a prototype of Stages 1 & 2 (PDF parser + GitHub repo scanner).
 
