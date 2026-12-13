@@ -105,8 +105,26 @@ Detect Subtle Leakage: Identify semantic or domain-specific leakage that static 
 
 Output: A structured audit report detailing detected leakage types, exact file/line references, discrepancies with the paper, and severity ratings.
 
-Install the project with `uv sync`. Set `OPENAI_API_KEY` and set
-`LEAK_AUDIT_MODEL` to an OpenAI model that supports structured output.
+Install with `python3 -m pip install -e .` in your Python environment. In PowerShell
+use `python` in place of `python3`. Set `OPENAI_API_KEY` and `LEAK_AUDIT_MODEL`
+in the environment or in a `.env` file in the directory where you run the command.
+
+```sh
+python3 -m leak_agent papers/first.pdf papers/second.pdf
+```
+
+Use `--static-only` to run Stages 1–3. `--checkout-root` changes the checkout
+directory from its default of `checkouts`.
+
+Each command creates a separate `results/audit-*/` folder with one JSON report per
+paper. The terminal prints the report path. Each report includes `final_verdict`,
+repository findings, citations, and any errors. Use `--results-root` to choose a
+different results directory.
+
+The final verdict is `confirmed_leakage` if any reviewed issue was confirmed,
+`inconclusive` if verification was attempted but evidence was uncertain or a
+repository lacked a review, or `no_confirmed_leakage` for completed reviews
+without a confirmed or uncertain issue. A static-only run records `not_verified`.
 
 ```python
 import os

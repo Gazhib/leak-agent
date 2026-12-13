@@ -2,8 +2,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+from pypdf import PdfWriter
+from pypdf.annotations import Link
+
 from leak_agent.paper.links import extract_repo_urls
-from leak_agent.paper.parsing import parse_paper
+from leak_agent.paper.parsing import extract_pdf_repo_urls, parse_paper
 
 
 class ExtractRepoUrlsTests(TestCase):
@@ -35,6 +38,19 @@ class ExtractRepoUrlsTests(TestCase):
 
 
 class ParsePaperTests(TestCase):
+    def test_finds_repository_in_pdf_annotations_without_visible_link_text(self):
+        with TemporaryDirectory() as directory:
+            paper = Path(directory) / "linked.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            for url in ("https://github.com/owner/model", "https://github.com/owner/model/tree/main"):
+                writer.add_annotation(0, Link(rect=(0, 0, 50, 10), url=url))
+            writer.write(paper)
+
+            expected = ["https://github.com/owner/model"]
+            self.assertEqual(extract_pdf_repo_urls(paper), expected)
+            self.assertEqual(parse_paper(paper), {"sections": {}, "repository_urls": expected})
+
     def test_summarizes_latex_source(self):
         with TemporaryDirectory() as directory:
             paper = Path(directory) / "paper.tex"

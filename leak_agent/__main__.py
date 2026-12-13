@@ -1,0 +1,80 @@
+"""Audit one or more papers from the command line."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import mkdtemp
+
+from dotenv import load_dotenv
+from pypdf.errors import PdfReadError
+
+from .pipeline import run_pipeline
+from .reporting import write_report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m leak_agent", description="Audit repositories linked from PDF or LaTeX papers.",
+    )
+    parser.add_argument("papers", nargs="+", type=Path, metavar="PAPER")
+    parser.add_argument("--checkout-root", type=Path, default=Path("checkouts"), help="repository checkout directory")
+    parser.add_argument("--results-root", type=Path, default=Path("results"), help="directory for paper reports")
+    parser.add_argument("--static-only", action="store_true", help="skip OpenAI verification")
+    args = parser.parse_args(argv)
+
+    try:
+        args.results_root.mkdir(parents=True, exist_ok=True)
+        report_directory = Path(mkdtemp(prefix="audit-", dir=args.results_root))
+    except OSError as error:
+        parser.exit(1, f"Could not create results directory: {error}\n")
+
+    model = None
+    if not args.static_only:
+        load_dotenv(".env")
+        model = os.getenv("LEAK_AUDIT_MODEL")
+    print(f"Audit model: {model}" if model else "Running static analysis only.", flush=True)
+
+    failed = False
+    for index, paper in enumerate(args.papers, start=1):
+        print(f"\n{paper}", flush=True)
+        repositories = []
+        paper_error = None
+        try:
+            repositories = run_pipeline(paper, args.checkout_root, audit_model=model).repositories
+        except (OSError, PdfReadError, ValueError) as error:
+            paper_error = str(error)
+        else:
+            if not repositories:
+                paper_error = "No GitHub or GitLab repository links found."
+        if paper_error is not None:
+            print(paper_error, file=sys.stderr)
+            failed = True
+        for repository in repositories:
+            print(f"{repository.url} ({len(repository.findings)} static flags)", flush=True)
+            for finding in repository.findings:
+                cell = f" cell {finding.split.cell}" if finding.split.cell is not None else ""
+                print(f"  {finding.path}{cell}:{finding.split.line}  {finding.rule}")
+            if error := repository.error or repository.audit_error:
+                print(error, file=sys.stderr)
+                failed = True
+            elif repository.audit is not None:
+                print(json.dumps(repository.audit.model_dump(mode="json"), indent=2))
+            elif model:
+                print("No source evidence available for verification.")
+                failed = True
+
+        report_path = report_directory / f"{index:02d}-{paper.stem}.json"
+        try:
+            verdict = write_report(report_path, paper, repositories, model=model, error=paper_error)
+        except OSError as error:
+            print(f"Could not save {report_path}: {error}", file=sys.stderr)
+            failed = True
+        else:
+            print(f"Final verdict: {verdict}\nSaved report: {report_path}", flush=True)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
