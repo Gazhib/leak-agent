@@ -72,6 +72,25 @@ Extract focused code blocks and call graphs around data splits and transformatio
 
 Output: Targeted code snippets + preliminary static-analysis flags.
 
+The analyzer flags fitting, imputation, normalization, and augmentation before
+holdout or cross-validation splits. It follows simple aliases, branch joins,
+and calls to helpers in the checkout. Findings contain snippets and locations
+for the preprocessing and split, plus the call path when a helper is involved.
+Notebook analysis follows saved cell order.
+
+Run Stages 1–3 together with a local PDF or LaTeX file and a checkout directory.
+
+```python
+from leak_agent.pipeline import run_pipeline
+
+result = run_pipeline("paper.pdf", "checkouts")
+```
+
+`result.paper` contains the extracted sections and repository links.
+`result.repositories` contains each repository's checkout path, candidates, and
+findings. Triage errors appear in the corresponding repository's `error` field.
+Each run retains its checkouts in a separate directory.
+
 Stage 4: Paper-to-Code Cross-Verification (LLM Reasoning)
 
 Input: Relevant paper methodology excerpts (Stage 1) + targeted code snippets & static flags (Stage 3).

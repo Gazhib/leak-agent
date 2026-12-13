@@ -4,8 +4,8 @@ import json
 import os
 from pathlib import Path
 import re
-import tokenize
 
+from ..analysis.source import read_source_units
 from .fetch import clone_repository
 
 
@@ -24,37 +24,16 @@ _NAME_SIGNALS = {
     "validate", "validation",
 }
 _CONTENT_SIGNAL = re.compile(
-    r"\b(?:train_test_split|random_split|(?:StratifiedGroup|Stratified|Group)?KFold|"
+    r"\b(?:train_test_split|random_split)\b"
+    r"|\b(?:(?:StratifiedGroup|Stratified|Group)?KFold|"
     r"(?:Stratified|Group)?ShuffleSplit|TimeSeriesSplit|group_split|cross_val_score|"
     r"cross_validate|DataLoader|TensorDataset|read_csv|read_parquet|load_dataset|"
-    r"load_data|fit_transform|StandardScaler|MinMaxScaler|RobustScaler|SimpleImputer|"
+    r"load_data|fit_transform|fit_resample|fillna|augment_data|augment_dataset|"
+    r"StandardScaler|MinMaxScaler|RobustScaler|SimpleImputer|"
     r"train_step|training_step|train_model)\s*\("
     r"|\.\s*(?:fit|backward|train_on_batch)\s*\("
     r"|\bclass\s+\w+\s*\([^\n)]*\b(?:Dataset|IterableDataset|LightningDataModule)\b"
 )
-
-
-def _read_source(path: Path) -> str:
-    if path.suffix.lower() == ".py":
-        with tokenize.open(path) as stream:
-            return stream.read()
-
-    with path.open(encoding="utf-8-sig") as stream:
-        notebook = json.load(stream)
-    cells = notebook.get("cells") if isinstance(notebook, dict) else None
-    if not isinstance(cells, list):
-        return ""
-
-    code = []
-    for cell in cells:
-        if not isinstance(cell, dict) or cell.get("cell_type") != "code":
-            continue
-        source = cell.get("source")
-        if isinstance(source, str):
-            code.append(source)
-        elif isinstance(source, list) and all(isinstance(line, str) for line in source):
-            code.append("".join(source))
-    return "\n".join(code)
 
 
 def discover_candidate_files(repository: str | Path) -> list[Path]:
@@ -82,7 +61,7 @@ def discover_candidate_files(repository: str | Path) -> list[Path]:
                 continue
 
             try:
-                source = _read_source(path)
+                source = "\n".join(code for _, code in read_source_units(path))
             except (OSError, UnicodeError, SyntaxError, json.JSONDecodeError, RecursionError):
                 continue
             if not source.strip() or "\0" in source:
