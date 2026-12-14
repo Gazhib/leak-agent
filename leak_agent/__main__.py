@@ -53,6 +53,21 @@ def main(argv: list[str] | None = None) -> int:
             failed = True
         for repository in repositories:
             print(f"{repository.url} ({len(repository.findings)} static flags)", flush=True)
+            if not repository.error and not repository.split_audit.comparisons:
+                print("  No comparable saved or reconstructed splits found.")
+            for pair in repository.split_audit.comparisons:
+                origin = "saved"
+                unit = "record"
+                if replay := pair.reconstruction:
+                    origin = f"reconstructed from {replay.source}"
+                    unit = replay.record_key
+                print(f"  {' / '.join(pair.splits)} ({origin}): {pair.shared_distinct_records} shared {unit}s")
+                if pair.shared_distinct_products is not None:
+                    print(f"    {pair.shared_distinct_products} shared raw product strings")
+            if repository.split_audit.skipped:
+                print(f"  {len(repository.split_audit.skipped)} saved split files skipped. See the report for details.")
+            for path, reason in repository.split_audit.reconstruction_skipped.items():
+                print(f"  Split reconstruction skipped for {path}: {reason}")
             for finding in repository.findings:
                 cell = f" cell {finding.split.cell}" if finding.split.cell is not None else ""
                 print(f"  {finding.path}{cell}:{finding.split.line}  {finding.rule}")

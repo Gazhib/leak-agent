@@ -5,7 +5,9 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from .analysis.evidence import Finding
+from .analysis.reconstruction import reconstruct_splits
 from .analysis.rules import analyze_files
+from .analysis.splits import SplitAudit, audit_saved_splits
 from .paper.parsing import PaperSummary, parse_paper
 from .repository.discovery import triage_repository
 from .schemas import AuditReport
@@ -21,6 +23,7 @@ class RepositoryResult:
     error: str | None = None
     audit: AuditReport | None = None
     audit_error: str | None = None
+    split_audit: SplitAudit = field(default_factory=SplitAudit)
 
 
 @dataclass(frozen=True)
@@ -51,13 +54,17 @@ def run_pipeline(
             continue
 
         findings = analyze_files(candidates, repository_root=checkout)
+        split_audit = audit_saved_splits(checkout)
+        reconstruct_splits(checkout, candidates, split_audit)
         audit = audit_error = None
         if audit_model:
             try:
-                audit = verify_repository(paper["sections"], checkout, candidates, findings, audit_model)
+                audit = verify_repository(
+                    paper["sections"], checkout, candidates, findings, audit_model, split_audit=split_audit,
+                )
             except (OSError, SyntaxError, ValueError) as error:
                 audit_error = str(error)
         repositories.append(RepositoryResult(
-            url, checkout, candidates, findings, audit=audit, audit_error=audit_error,
+            url, checkout, candidates, findings, audit=audit, audit_error=audit_error, split_audit=split_audit,
         ))
     return PipelineResult(paper, repositories)

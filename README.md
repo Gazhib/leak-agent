@@ -42,7 +42,8 @@ Clone or fetch the repository tree via API.
 
 Scan directory structures and filter out irrelevant files (docs, configs, tests, assets).
 
-Locate high-signal files: dataset loaders, preprocessing scripts, train/val/test split logic, and main training loops (.py and .ipynb).
+Locate dataset loaders, preprocessing scripts, train/val/test split logic and main training loops
+in Python and notebooks. Shell launchers with split arguments are retained as text evidence.
 
 Output: A pruned list of candidate source files relevant to data handling.
 
@@ -78,6 +79,31 @@ and calls to helpers in the checkout. Findings contain snippets and locations
 for the preprocessing and split, plus the call path when a helper is involved.
 Notebook analysis follows saved cell order.
 
+Stage 3 also looks for saved splits such as `data/train.csv`, `data/test.csv`,
+or files inside `data/train/` and `data/test/`. It compares exact records in
+related CSV, TSV, and JSONL files, or exact entries in text manifests. The
+`split_audit` output lists the files, counts for each partition, shared record
+counts, and any files skipped within the 128 MiB per-repository read budget.
+
+For a single CSV, Stage 3 also recognizes a top-level pandas `read_csv` with a
+literal relative path followed by one or two scikit-learn `train_test_split` calls
+on the dataframe. It can resolve a unique CSV basename in a subdirectory.
+Reconstruction uses the installed scikit-learn on row indices with the supplied
+literal parameters. Shuffled splits require an integer seed. The agent never
+executes code from the checkout. Ambiguous or unsupported plans, such as stratified
+splits, row sorting before the split, and subsampling afterward, appear in
+`split_audit.reconstruction_skipped`. The separate reconstruction budget is 16
+attempts, 500,000 rows per CSV and 128 MiB total per checkout.
+
+Each reconstructed comparison records its source, cell and line numbers, parameters,
+dataset path and comparison key. The default key is the complete CSV row. For code
+that derives both product and reactants from a `reactions` column formatted as
+`reactants>product`, the key is the exact raw reaction string. Product-only matches
+are reported separately and do not trigger a positive verdict. These comparisons
+do not perform chemical canonicalization. Results apply to the identified split
+and the supplied CSV in its current order. Multiple notebooks can reuse a split,
+so avoid adding duplicate counts across sources.
+
 Run Stages 1–3 together with a local PDF or LaTeX file and a checkout directory.
 
 ```python
@@ -110,7 +136,7 @@ use `python` in place of `python3`. Set `OPENAI_API_KEY` and `LEAK_AUDIT_MODEL`
 in the environment or in a `.env` file in the directory where you run the command.
 
 ```sh
-python3 -m leak_agent papers/first.pdf papers/second.pdf
+python3 -m leak_agent leak_agent/papers/2212.12478v1.pdf leak_agent/papers/ci5c01508.pdf
 ```
 
 Use `--static-only` to run Stages 1–3. `--checkout-root` changes the checkout
@@ -121,10 +147,11 @@ paper. The terminal prints the report path. Each report includes `final_verdict`
 repository findings, citations, and any errors. Use `--results-root` to choose a
 different results directory.
 
-The final verdict is `confirmed_leakage` if any reviewed issue was confirmed,
-`inconclusive` if verification was attempted but evidence was uncertain or a
+The final verdict is `confirmed_leakage` if saved or reconstructed splits share exact records or
+any reviewed issue was confirmed, `inconclusive` if evidence was uncertain or a
 repository lacked a review, or `no_confirmed_leakage` for completed reviews
-without a confirmed or uncertain issue. A static-only run records `not_verified`.
+without a confirmed or uncertain issue. Static-only runs without measured overlap
+record `not_verified`.
 
 ```python
 import os
@@ -136,9 +163,16 @@ for repository in result.repositories:
         print(repository.audit.model_dump_json(indent=2))
 ```
 
-Stage 4 sends paper excerpts, up to eight static flags, and opening excerpts from up
-to six candidate files to OpenAI. A report covers only those excerpts. Match each citation's
-excerpt ID to `audit.evidence` for its repository-relative path and notebook cell.
+Stage 4 ranks windows across candidate files and notebook cells by split creation,
+preprocessing, tuning and evaluation signals. It sends OpenAI paper excerpts, up to
+eight static flags, up to twelve ranked windows, summaries of split checks and
+up to 24 additional window previews. Raw CSV records stay local. If a review has
+an uncertain finding, the model can request up to four of those windows for one
+additional review. Only IDs in the local list are accepted. If that review fails,
+the initial assessment is preserved with `audit.follow_up_error`.
+Match each citation's excerpt ID to `audit.evidence` for its repository-relative
+path, starting line and notebook cell. `audit.additional_excerpts` lists the IDs
+added by a successful second review.
 Verification failures appear in `repository.audit_error`. With no source evidence,
 Stage 4 skips the model call and leaves `repository.audit` empty.
 

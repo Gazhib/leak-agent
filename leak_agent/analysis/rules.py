@@ -383,6 +383,8 @@ def analyze_files(
     entry_modules = []
     for candidate in paths:
         path = Path(candidate)
+        if path.suffix.lower() == ".sh":
+            continue  # launch arguments are evidence for verification only
         root = Path(repository_root).resolve() if repository_root is not None else path.resolve().parent
         if root not in analyzers:
             analyzers[root] = _Analyzer(root)

@@ -9,6 +9,8 @@ from .schemas import AuditReport
 
 
 def _final_verdict(repositories: list[RepositoryResult], model: str | None) -> str:
+    if any(pair.shared_distinct_records for repo in repositories for pair in repo.split_audit.comparisons):
+        return "confirmed_leakage"
     if not model:
         return "not_verified"
 

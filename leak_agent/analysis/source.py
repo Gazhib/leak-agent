@@ -12,6 +12,9 @@ def read_source_units(path: Path) -> Iterator[tuple[int | None, str]]:
         with tokenize.open(path) as stream:
             yield None, stream.read()
         return
+    if path.suffix.lower() == ".sh":
+        yield None, path.read_text(encoding="utf-8-sig")
+        return
     if path.suffix.lower() != ".ipynb":
         return
 

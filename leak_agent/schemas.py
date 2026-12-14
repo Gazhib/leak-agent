@@ -27,5 +27,11 @@ class Review(BaseModel):
     assessments: list[Assessment]
 
 
+class InitialReview(Review):
+    requested_excerpts: list[int] = Field(max_length=4)
+
+
 class AuditReport(Review):
     evidence: dict[int, Evidence]
+    additional_excerpts: list[int] = Field(default_factory=list)
+    follow_up_error: str | None = None

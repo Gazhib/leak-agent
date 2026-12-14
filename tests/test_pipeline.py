@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -5,6 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from leak_agent.pipeline import run_pipeline
+from leak_agent.reporting import write_report
 from leak_agent.schemas import Assessment, Citation, Review
 
 
@@ -87,6 +89,28 @@ class RunPipelineTests(TestCase):
         self.assertNotEqual(first.checkout_path.parent, second.checkout_path.parent)
         self.assertTrue(first.candidates[0].is_file())
         self.assertTrue(second.candidates[0].is_file())
+
+    def test_reports_saved_split_overlap_with_static_only_pipeline(self):
+        self.write_paper("https://github.com/owner/model")
+
+        def clone(url, checkout):
+            data = checkout / "data"
+            (data / "train").mkdir(parents=True)
+            (data / "train" / "part.csv").write_text("id,value\n1,a\n1,a\n2,b\n", encoding="utf-8")
+            (data / "test.csv").write_text("value,id\na,1\nc,3\n", encoding="utf-8")
+            (data / "other_test.csv").write_text("id,value\n2,b\n", encoding="utf-8")
+            return checkout
+
+        with patch("leak_agent.repository.discovery.clone_repository", clone):
+            repositories = run_pipeline(self.paper, self.checkouts).repositories
+
+        (comparison,) = repositories[0].split_audit.comparisons
+        self.assertEqual(comparison.files, (["data/train/part.csv"], ["data/test.csv"]))
+        self.assertEqual(comparison.shared_distinct_records, 1)
+        self.assertEqual(comparison.overlapping_rows, (2, 1))
+        report = self.paper.with_suffix(".json")
+        write_report(report, self.paper, repositories, model=None, error=None)
+        self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["final_verdict"], "confirmed_leakage")
 
     def test_stage_four_rejects_bad_citations_and_continues(self):
         self.write_paper("https://github.com/owner/first", "https://github.com/owner/second")
