@@ -136,7 +136,15 @@ use `python` in place of `python3`. Set `OPENAI_API_KEY` and `LEAK_AUDIT_MODEL`
 in the environment or in a `.env` file in the directory where you run the command.
 
 ```sh
-python3 -m leak_agent leak_agent/papers/2212.12478v1.pdf leak_agent/papers/ci5c01508.pdf
+python3 -m leak_agent
+```
+
+With no arguments, the command audits every PDF directly inside `leak_agent/papers`,
+in name order. You can also pass individual files or other directories. Each
+directory contributes the PDFs directly inside it.
+
+```sh
+python3 -m leak_agent leak_agent/papers/2212.12478v1.pdf path/to/other-papers
 ```
 
 Use `--static-only` to run Stages 1–3. `--checkout-root` changes the checkout
