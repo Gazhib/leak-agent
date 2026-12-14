@@ -3,6 +3,7 @@
 from dataclasses import asdict
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -11,6 +12,7 @@ from pydantic import ValidationError
 
 from ..analysis.evidence import Evidence, Finding
 from ..analysis.splits import SplitAudit
+from ..metrics import ReviewCall
 from ..schemas import AuditReport, InitialReview, Review
 from .retrieval import preview, ranked_excerpts
 
@@ -39,6 +41,7 @@ class _State(TypedDict, total=False):
     candidates: list[Path]
     findings: list[Finding]
     model: str
+    review_calls: list[ReviewCall]
     split_audit: SplitAudit
     evidence: dict[int, Evidence]
     available: dict[int, Evidence]
@@ -97,6 +100,8 @@ def _review(state: _State) -> _State:
         prompt += ("\nReassess each initial issue using the added excerpts. Keep one assessment per "
                    "initial issue, using false_positive for resolved concerns and uncertain for unresolved ones.")
         payload["initial_assessments"] = [item.model_dump() for item in state["audit"].assessments]
+    response = None
+    started = perf_counter()
     try:
         with OpenAI(timeout=45, max_retries=1) as client:
             response = client.chat.completions.parse(
@@ -106,7 +111,15 @@ def _review(state: _State) -> _State:
                           {"role": "user", "content": json.dumps(payload, default=str)}],
             )
     except (OpenAIError, ValidationError) as error:
+        # Some SDK errors (e.g. a completion length limit) carry billable usage.
+        response = getattr(error, "completion", None)
         raise ValueError(f"OpenAI verification failed ({type(error).__name__})") from error
+    finally:
+        # Record the call even if parsing or subsequent citation validation fails.
+        state["review_calls"].append(ReviewCall.from_usage(
+            "follow_up" if "audit" in state else "initial",
+            perf_counter() - started, getattr(response, "usage", None),
+        ))
     review = response.choices[0].message.parsed if response.choices else None
     if review is None:
         raise ValueError("OpenAI returned no structured audit")
@@ -167,9 +180,10 @@ _WORKFLOW = (
 
 def verify_repository(
     sections: dict[str, str], checkout: Path, candidates: list[Path], findings: list[Finding], model: str,
-    *, split_audit: SplitAudit | None = None,
+    *, split_audit: SplitAudit | None = None, review_calls: list[ReviewCall] | None = None,
 ) -> AuditReport | None:
     return _WORKFLOW.invoke({
         "sections": sections, "checkout": checkout, "candidates": candidates,
         "findings": findings, "model": model, "split_audit": split_audit or SplitAudit(),
+        "review_calls": review_calls if review_calls is not None else [],
     }).get("audit")

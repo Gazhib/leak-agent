@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 from tempfile import mkdtemp
+from time import perf_counter
 
 from dotenv import load_dotenv
 from pypdf.errors import PdfReadError
@@ -41,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n{paper}", flush=True)
         repositories = []
         paper_error = None
+        started = perf_counter()
         try:
             repositories = run_pipeline(paper, args.checkout_root, audit_model=model).repositories
         except (OSError, PdfReadError, ValueError) as error:
@@ -48,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if not repositories:
                 paper_error = "No GitHub or GitLab repository links found."
+        elapsed_seconds = perf_counter() - started
         if paper_error is not None:
             print(paper_error, file=sys.stderr)
             failed = True
@@ -82,7 +85,9 @@ def main(argv: list[str] | None = None) -> int:
 
         report_path = report_directory / f"{index:02d}-{paper.stem}.json"
         try:
-            verdict = write_report(report_path, paper, repositories, model=model, error=paper_error)
+            verdict = write_report(
+                report_path, paper, repositories, model=model, error=paper_error, elapsed_seconds=elapsed_seconds,
+            )
         except OSError as error:
             print(f"Could not save {report_path}: {error}", file=sys.stderr)
             failed = True

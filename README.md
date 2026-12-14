@@ -147,6 +147,25 @@ paper. The terminal prints the report path. Each report includes `final_verdict`
 repository findings, citations, and any errors. Use `--results-root` to choose a
 different results directory.
 
+Each new CLI report includes a top-level `metrics` object for that paper.
+
+| Field | Meaning |
+| --- | --- |
+| `elapsed_seconds` | Wall time from paper parsing through the last repository audit, excluding terminal output and report writing |
+| `model_seconds` | Time spent in model calls, including SDK retries, already included in elapsed time |
+| `model_calls` | Initial and follow-up calls across all repositories, counting each SDK call once |
+| `input_tokens`, `output_tokens`, `total_tokens` | Token counts reported by the provider across those calls |
+| `calls_without_usage` | Number of calls for which the provider returned no usage data |
+
+Each repository's `review_calls` lists the phase, duration and token counts for
+each call, including responses that failed citation validation. Cached input,
+cache writes and reasoning tokens are included as separate details when available.
+Do not add these details to `total_tokens` again.
+
+Static-only runs and papers with no model calls show zero tokens. If
+`calls_without_usage` is positive, the totals cover only calls with known usage.
+If every call lacks usage, token totals are `null`. Existing reports are unchanged.
+
 The final verdict is `confirmed_leakage` if saved or reconstructed splits share exact records or
 any reviewed issue was confirmed, `inconclusive` if evidence was uncertain or a
 repository lacked a review, or `no_confirmed_leakage` for completed reviews

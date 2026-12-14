@@ -4,6 +4,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
+from .metrics import summarize
 from .pipeline import RepositoryResult
 from .schemas import AuditReport
 
@@ -33,13 +34,14 @@ def _serialize(value: object) -> str | dict:
 
 def write_report(
     destination: Path, paper: Path, repositories: list[RepositoryResult],
-    *, model: str | None, error: str | None,
+    *, model: str | None, error: str | None, elapsed_seconds: float | None = None,
 ) -> str:
     """Write a JSON report and return its paper-level verdict."""
     verdict = _final_verdict(repositories, model)
     payload = {
         "paper": str(paper),
         "audit_model": model,
+        "metrics": summarize([call for repo in repositories for call in repo.review_calls], elapsed_seconds),
         "final_verdict": verdict,
         "error": error,
         "repositories": [asdict(repository) for repository in repositories],

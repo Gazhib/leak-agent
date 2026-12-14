@@ -8,6 +8,7 @@ from .analysis.evidence import Finding
 from .analysis.reconstruction import reconstruct_splits
 from .analysis.rules import analyze_files
 from .analysis.splits import SplitAudit, audit_saved_splits
+from .metrics import ReviewCall
 from .paper.parsing import PaperSummary, parse_paper
 from .repository.discovery import triage_repository
 from .schemas import AuditReport
@@ -24,6 +25,7 @@ class RepositoryResult:
     audit: AuditReport | None = None
     audit_error: str | None = None
     split_audit: SplitAudit = field(default_factory=SplitAudit)
+    review_calls: list[ReviewCall] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -57,14 +59,17 @@ def run_pipeline(
         split_audit = audit_saved_splits(checkout)
         reconstruct_splits(checkout, candidates, split_audit)
         audit = audit_error = None
+        review_calls: list[ReviewCall] = []
         if audit_model:
             try:
                 audit = verify_repository(
                     paper["sections"], checkout, candidates, findings, audit_model, split_audit=split_audit,
+                    review_calls=review_calls,
                 )
             except (OSError, SyntaxError, ValueError) as error:
                 audit_error = str(error)
         repositories.append(RepositoryResult(
             url, checkout, candidates, findings, audit=audit, audit_error=audit_error, split_audit=split_audit,
+            review_calls=review_calls,
         ))
     return PipelineResult(paper, repositories)
