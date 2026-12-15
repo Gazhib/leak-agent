@@ -11,6 +11,7 @@ from .analysis.splits import SplitAudit, audit_saved_splits
 from .metrics import ReviewCall
 from .paper.parsing import PaperSummary, parse_paper
 from .repository.discovery import triage_repository
+from .repository.fetch import checkout_revision
 from .schemas import AuditReport
 from .verification.verifier import verify_repository
 
@@ -26,6 +27,7 @@ class RepositoryResult:
     audit_error: str | None = None
     split_audit: SplitAudit = field(default_factory=SplitAudit)
     review_calls: list[ReviewCall] = field(default_factory=list)
+    revision: str | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,6 @@ def run_pipeline(
                 audit_error = str(error)
         repositories.append(RepositoryResult(
             url, checkout, candidates, findings, audit=audit, audit_error=audit_error, split_audit=split_audit,
-            review_calls=review_calls,
+            review_calls=review_calls, revision=checkout_revision(checkout),
         ))
     return PipelineResult(paper, repositories)

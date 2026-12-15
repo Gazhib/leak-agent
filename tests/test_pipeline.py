@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from leak_agent.pipeline import run_pipeline
-from leak_agent.reporting import write_report
+from leak_agent.reporting import TargetExperiment, assess, write_report
 from leak_agent.schemas import Assessment, Citation, Review
 
 
@@ -109,8 +109,25 @@ class RunPipelineTests(TestCase):
         self.assertEqual(comparison.shared_distinct_records, 1)
         self.assertEqual(comparison.overlapping_rows, (2, 1))
         report = self.paper.with_suffix(".json")
-        write_report(report, self.paper, repositories, model=None, error=None)
-        self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["final_verdict"], "confirmed_leakage")
+        self.assertEqual(write_report(report, self.paper, repositories, model=None, error=None), "not_verified")
+        target = TargetExperiment("https://github.com/owner/model", split_artifacts=["data/test.csv"])
+        verdict = write_report(report, self.paper, repositories, model=None, error=None, target=target)
+        self.assertEqual(verdict, "confirmed_leakage")
+
+    def test_findings_outside_the_target_experiment_cannot_confirm_it(self):
+        def repo(name, path, error=None):
+            audit = {"evidence": {"1": {"path": path}}, "assessments": [
+                {"verdict": "confirmed", "category": "test-set tuning", "citations": [{"excerpt": 1, "line": 1}]}]}
+            return {"url": f"https://github.com/owner/{name}", "error": error, "audit": None if error else audit,
+                    "split_audit": {"comparisons": []}}
+
+        target = TargetExperiment("https://github.com/owner/model", entry_point="forecast.py")
+        for repositories in ([repo("model", "", "checkout failed"), repo("baseline", "x.py")], [repo("model", "demo.py")]):
+            result = assess(repositories, target, "fixture")
+            self.assertEqual(result["final_verdict"], "not_verified")
+            self.assertEqual([bool(item["out_of_scope"]) for item in result["findings"]], [True])
+        target = TargetExperiment(target.repository, connected=["https://github.com/owner/model#demo.py"])
+        self.assertEqual(assess(repositories, target, "fixture")["final_verdict"], "confirmed_leakage")
 
     def test_stage_four_rejects_bad_citations_and_continues(self):
         self.write_paper("https://github.com/owner/first", "https://github.com/owner/second")

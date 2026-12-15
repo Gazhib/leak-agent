@@ -174,11 +174,13 @@ Static-only runs and papers with no model calls show zero tokens. If
 `calls_without_usage` is positive, the totals cover only calls with known usage.
 If every call lacks usage, token totals are `null`. Existing reports are unchanged.
 
-The final verdict is `confirmed_leakage` if saved or reconstructed splits share exact records or
-any reviewed issue was confirmed, `inconclusive` if evidence was uncertain or a
-repository lacked a review, or `no_confirmed_leakage` for completed reviews
-without a confirmed or uncertain issue. Static-only runs without measured overlap
-record `not_verified`.
+The final verdict applies to a declared `TargetExperiment` (repository, revision, entry point,
+dataset version, split artifacts, and any other code shown to produce the published score).
+Every split overlap and LLM assessment is listed in `findings` with its provenance, but only
+findings whose evidence reaches the target code can make it `confirmed_leakage`. Otherwise the
+verdict is `not_verified` when no target was declared, its checkout failed, its entry point was
+not reviewed, or the run was static-only; `inconclusive` for unresolved issues in target code;
+and `no_confirmed_leakage` otherwise. `coverage` records which artifacts and checks were available.
 
 ```python
 import os

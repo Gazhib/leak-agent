@@ -7,7 +7,7 @@ from unittest.mock import patch
 from leak_agent.analysis.reconstruction import reconstruct_splits
 from leak_agent.analysis.splits import SplitAudit
 from leak_agent.pipeline import run_pipeline
-from leak_agent.reporting import write_report
+from leak_agent.reporting import TargetExperiment, write_report
 
 
 IMPORTS = "import pandas as pd\nfrom sklearn.model_selection import train_test_split\n"
@@ -104,7 +104,8 @@ class ReconstructionTests(TestCase):
                     self.data.write_text(self.data.read_text().replace("4,A>B", "4,Z>B"))
                 result = run_pipeline(paper, self.root / "checkouts")
                 report = self.root / "report.json"
-                self.assertEqual(write_report(report, paper, result.repositories, model=None, error=None), expected)
+                target = TargetExperiment("https://github.com/example/repo", entry_point="train.py")
+                self.assertEqual(write_report(report, paper, result.repositories, model=None, error=None, target=target), expected)
                 comparison = json.loads(report.read_text())["repositories"][0]["split_audit"]["comparisons"][0]
                 self.assertEqual(comparison["shared_distinct_products"], 2)
                 self.assertEqual(comparison["reconstruction"]["record_key"], "raw reaction")

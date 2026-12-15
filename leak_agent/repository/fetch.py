@@ -36,3 +36,10 @@ def clone_repository(url: str, destination: str | Path) -> Path:
     except subprocess.CalledProcessError as error:
         raise RuntimeError(error.stderr.strip() or f"Could not clone {https_url}") from error
     return destination
+
+
+def checkout_revision(checkout: Path) -> str | None:
+    """Return the checked-out commit when the checkout is its own Git repository."""
+    git = ["git", "-C", str(checkout), "rev-parse", "HEAD"]
+    if (checkout / ".git").exists():
+        return subprocess.run(git, capture_output=True, text=True).stdout.strip() or None
